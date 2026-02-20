@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="theme-color" content="#0A0A0A"/>
+<title>Budget Ossema</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:#0A0A0A;color:#F0EDE8;font-family:'DM Sans',sans-serif;height:100%;overflow:hidden}
+#root{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+::-webkit-scrollbar{display:none}
+.bebas{font-family:'Bebas Neue',sans-serif;letter-spacing:.04em}
+.mono{font-family:'DM Mono',monospace}
+input[type="number"],input[type="text"]{
+  background:#1F1F1F;border:1.5px solid #2A2A2A;border-radius:10px;
+  color:#E8C56A;font-family:'DM Mono',monospace;font-size:17px;font-weight:500;
+  padding:13px 16px;width:100%;outline:none;-webkit-appearance:none;appearance:none;transition:border-color .15s
+}
+input[type="number"]:focus,input[type="text"]:focus{border-color:#C9A84C;background:#1A1A1A}
+input[type="number"]{text-align:right}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none}
+.scroll-area{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useCallback, useRef } = React;
+
+const C = {
+  bg:"#0A0A0A",surface:"#141414",surface2:"#1C1C1C",border:"#2A2A2A",
+  gold:"#C9A84C",goldL:"#E8C56A",goldDim:"#7A5F28",
+  green:"#2D9E5F",greenL:"#D4EDDA",red:"#C0392B",redL:"#FDECEA",
+  orange:"#D4820A",text:"#F0EDE8",textMd:"#A0A0A0",textDim:"#555555",input:"#1F1F1F",
+};
+
+const PROFILS = ["💼 Salarié","🎓 Étudiant","🚀 Entrepreneur"];
+
+const REV_LABELS = {
+  "💼 Salarié":["Salaire net","Freelance / Business","Revenus investissement","Primes / Bonus","Aides (APL, CAF)","Autres revenus"],
+  "🎓 Étudiant":["Bourse / APL","Jobs étudiants","Aide famille","Intérêts","Activités annexes","Autres revenus"],
+  "🚀 Entrepreneur":["Chiffre d'affaires","Revenus récurrents","Revenus investissement","Primes / Commissions","Remboursements pro","Autres revenus"],
+};
+const FIX_LABELS = {
+  "💼 Salarié":["Loyer / Crédit immo","Crédit conso","Assurances","Abonnements","Téléphone / Internet","Impôts / Taxes","Autres charges fixes"],
+  "🎓 Étudiant":["Loyer étudiant","Crédits","Assurances","Abonnements","Téléphone / Internet","Cotisations","Autres charges fixes"],
+  "🚀 Entrepreneur":["Loyer / Local pro","Crédit / Leasing","Assurances pro","Abonnements","Téléphone / Internet","Charges sociales","Autres charges fixes"],
+};
+const VAR_LABELS = ["Alimentation / Courses","Transport","Loisirs / Sorties","Restaurants","Shopping / Vêtements","Santé / Pharmacie","Autres variables"];
+const INV_LABELS = ["Uber / VTC / Taxi","Amazon / Achats en ligne","Deliveroo / Livraisons","Achats impulsifs","Micro-abonnements digitaux","Autres invisibles"];
+const EP_LABELS = {
+  "💼 Salarié":["Livret A / Précaution","PEA / ETF ★","Assurance-vie","Épargne libre"],
+  "🎓 Étudiant":["Livret A","Livret Jeune","Épargne études","Épargne libre"],
+  "🚀 Entrepreneur":["Trésorerie / Précaution","PEA / ETF ★","Assurance-vie","Épargne libre"],
+};
+
+const makeMonth = () => ({revenus:Array(6).fill(0),fixes:Array(7).fill(0),variables:Array(7).fill(0),invisibles:Array(6).fill(0),epargne:Array(4).fill(0),projet1:0,projet2:0});
+
+const DEFAULT = {
+  profil:"💼 Salarié",prenom:"",
+  mois:[makeMonth(),makeMonth(),makeMonth()],
+  projets:[{nom:"Voyage",cible:2000,obj:150},{nom:"Permis",cible:1800,obj:100}],
+  vision:{revAnnuel:0,epAnnuel:0,patrimoine:0},
+};
+
+function calc(m) {
+  const rev=m.revenus.reduce((a,b)=>a+b,0);
+  const fix=m.fixes.reduce((a,b)=>a+b,0);
+  const vari=m.variables.reduce((a,b)=>a+b,0);
+  const inv=m.invisibles.reduce((a,b)=>a+b,0);
+  const ep=m.epargne.reduce((a,b)=>a+b,0)+(m.projet1||0)+(m.projet2||0);
+  const solde=rev-fix-vari-inv-ep;
+  const rav=rev-fix;
+  const txEp=rev>0?ep/rev:0,txFix=rev>0?fix/rev:0,txInv=rev>0?inv/rev:0;
+  const sc_ep=rev===0?0:txEp>=.2?30:txEp>=.15?24:txEp>=.10?18:txEp>=.05?12:txEp>=.01?6:0;
+  const sc_fix=rev===0?0:txFix<=.4?20:txFix<=.5?16:txFix<=.6?12:txFix<=.7?8:0;
+  const sc_inv=rev===0?0:inv===0?15:txInv<=.02?12:txInv<=.05?8:txInv<=.08?4:0;
+  const sc_etf=rev===0?0:(()=>{const r=m.epargne[1]||0,t=r/rev;return t>=.2?20:t>=.15?18:t>=.1?15:t>=.05?10:t>=.01?4:0;})();
+  const sc_bal=rev===0?0:solde>=500?15:solde>=200?13:solde>=1?11:solde===0?8:solde>=-500?3:0;
+  const score=sc_ep+sc_fix+sc_inv+sc_etf+sc_bal;
+  return{rev,fix,vari,inv,ep,solde,rav,txEp,txFix,txInv,score,sc_ep,sc_fix,sc_inv,sc_etf,sc_bal};
+}
+
+const fmt=(n)=>n===0?"–":new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n);
+const pct=(n)=>(n*100).toFixed(1)+"%";
+const sLabel=(s)=>s>=90?"ELITE":s>=70?"SOLIDE":s>=50?"EN PROGRESSION":s>=30?"À STRUCTURER":"ALERTE";
+const sColor=(s)=>s>=70?C.green:s>=50?C.gold:s>=30?C.orange:C.red;
+
+// ── STORAGE (localStorage fallback) ──
+const STORAGE_KEY = "ossema_budget_v6";
+function loadData() {
+  try { const s=localStorage.getItem(STORAGE_KEY); return s?{...DEFAULT,...JSON.parse(s)}:DEFAULT; } catch{return DEFAULT;}
+}
+function saveData(d) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch{}
+}
+
+// ── COMPONENTS ──
+function TopBar({title,right}){
+  return <div style={{padding:"16px 20px 12px",display:"flex",alignItems:"center",justifyContent:"space-between",borderBottom:`1px solid ${C.border}`,background:C.bg,flexShrink:0}}>
+    <span className="bebas" style={{fontSize:22,color:C.gold,letterSpacing:".06em"}}>{title}</span>
+    {right}
+  </div>;
+}
+
+function Card({children,style={}}){
+  return <div style={{background:C.surface,borderRadius:16,padding:"16px",marginBottom:12,border:`1px solid ${C.border}`,...style}}>{children}</div>;
+}
+
+function SH({label,icon,accent}){
+  return <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12,marginTop:4}}>
+    <span style={{fontSize:18}}>{icon}</span>
+    <span className="bebas" style={{fontSize:18,color:accent||C.text,letterSpacing:".05em"}}>{label}</span>
+  </div>;
+}
+
+function IR({label,value,onChange,hint}){
+  return <div style={{marginBottom:10}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:5}}>
+      <span style={{fontSize:13,color:C.textMd,fontWeight:500}}>{label}</span>
+      {hint&&<span style={{fontSize:11,color:C.goldDim}}>{hint}</span>}
+    </div>
+    <input type="number" min="0" inputMode="decimal" value={value||""} placeholder="0"
+      onChange={e=>onChange(parseFloat(e.target.value)||0)}/>
+  </div>;
+}
+
+function IndBadge({label,value,status,color}){
+  return <div style={{background:C.surface2,borderRadius:12,padding:"12px 14px",marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center",border:`1px solid ${C.border}`}}>
+    <div>
+      <div style={{fontSize:11,color:C.textMd,fontWeight:500,marginBottom:2}}>{label}</div>
+      <div className="mono" style={{fontSize:16,fontWeight:600,color:color||C.gold}}>{value}</div>
+    </div>
+    {status&&<span style={{background:(color||C.gold)+"22",color:color||C.gold,fontSize:11,fontWeight:600,padding:"3px 9px",borderRadius:99}}>{status}</span>}
+  </div>;
+}
+
+function ScoreGauge({score}){
+  const color=sColor(score);
+  return <div style={{textAlign:"center",padding:"20px 0 8px"}}>
+    <div className="bebas" style={{fontSize:80,lineHeight:1,color,textShadow:`0 0 40px ${color}55`}}>{score}</div>
+    <div style={{fontSize:11,color:C.textMd,letterSpacing:".1em",marginTop:2}}>/ 100</div>
+    <div className="bebas" style={{fontSize:20,color,marginTop:8,letterSpacing:".06em"}}>{sLabel(score)}</div>
+    <div style={{marginTop:14,background:C.border,borderRadius:99,height:6,overflow:"hidden"}}>
+      <div style={{width:`${score}%`,height:"100%",background:`linear-gradient(90deg,${color}88,${color})`,borderRadius:99,transition:"width .8s ease"}}/>
+    </div>
+  </div>;
+}
+
+function IBar({label,value,max=100,color=C.gold}){
+  const p=Math.min(100,(value/max)*100);
+  return <div style={{marginBottom:14}}>
+    <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
+      <span style={{fontSize:12,color:C.textMd,fontWeight:500}}>{label}</span>
+      <span className="mono" style={{fontSize:13,color,fontWeight:600}}>{value}</span>
+    </div>
+    <div style={{height:5,background:C.border,borderRadius:99,overflow:"hidden"}}>
+      <div style={{width:`${p}%`,height:"100%",background:color,borderRadius:99,transition:"width .6s ease"}}/>
+    </div>
+  </div>;
+}
+
+// ── SCREENS ──
+function ProfilScreen({data,setData}){
+  const set=(k,v)=>setData(d=>({...d,[k]:v}));
+  return <>
+    <TopBar title="PROFIL"/>
+    <div className="scroll-area" style={{padding:"16px 16px 100px"}}>
+      <Card>
+        <SH label="INFORMATIONS" icon="⚙️"/>
+        <div style={{marginBottom:8}}>
+          <div style={{fontSize:13,color:C.textMd,marginBottom:5,fontWeight:500}}>Prénom</div>
+          <input type="text" value={data.prenom} placeholder="Ton prénom"
+            onChange={e=>set("prenom",e.target.value)} style={{textAlign:"left",color:C.text}}/>
+        </div>
+      </Card>
+      <Card>
+        <SH label="TON PROFIL" icon="🎯"/>
+        <p style={{fontSize:12,color:C.textMd,marginBottom:12}}>Adapte toutes les catégories à ta situation</p>
+        {PROFILS.map(p=>(
+          <button key={p} onClick={()=>set("profil",p)} style={{
+            width:"100%",padding:"14px 16px",borderRadius:12,marginBottom:8,
+            border:`1.5px solid ${data.profil===p?C.gold:C.border}`,
+            background:data.profil===p?C.gold+"15":C.input,
+            color:data.profil===p?C.goldL:C.textMd,
+            display:"flex",alignItems:"center",gap:12,fontSize:15,fontWeight:600,cursor:"pointer",transition:"all .15s"
+          }}>
+            <span style={{fontSize:22}}>{p.split(" ")[0]}</span>
+            <span>{p.split(" ").slice(1).join(" ")}</span>
+            {data.profil===p&&<span style={{marginLeft:"auto",color:C.gold}}>✓</span>}
+          </button>
+        ))}
+      </Card>
+      <Card>
+        <SH label="MES PROJETS" icon="🎯"/>
+        {data.projets.map((p,i)=>(
+          <div key={i} style={{marginBottom:14}}>
+            <div style={{fontSize:12,color:C.gold,fontWeight:600,marginBottom:8}}>Projet {i+1}</div>
+            <div style={{marginBottom:8}}>
+              <div style={{fontSize:12,color:C.textMd,marginBottom:5}}>Nom</div>
+              <input type="text" value={p.nom} placeholder={`Projet ${i+1}`}
+                onChange={e=>setData(d=>{const pj=[...d.projets];pj[i]={...pj[i],nom:e.target.value};return{...d,projets:pj};})}
+                style={{textAlign:"left",color:C.text}}/>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+              <div>
+                <div style={{fontSize:12,color:C.textMd,marginBottom:5}}>Cible €</div>
+                <input type="number" value={p.cible||""} placeholder="0"
+                  onChange={e=>setData(d=>{const pj=[...d.projets];pj[i]={...pj[i],cible:parseFloat(e.target.value)||0};return{...d,projets:pj};})}/>
+              </div>
+              <div>
+                <div style={{fontSize:12,color:C.textMd,marginBottom:5}}>Obj/mois €</div>
+                <input type="number" value={p.obj||""} placeholder="0"
+                  onChange={e=>setData(d=>{const pj=[...d.projets];pj[i]={...pj[i],obj:parseFloat(e.target.value)||0};return{...d,projets:pj};})}/>
+              </div>
+            </div>
+          </div>
+        ))}
+      </Card>
+      <div style={{textAlign:"center",padding:"24px 0 8px"}}>
+        <p className="mono" style={{fontSize:11,color:C.textDim,fontStyle:"italic",lineHeight:1.6}}>
+          "Un homme discipliné ne manque<br/>jamais d'argent. Il manque d'excuses."
+        </p>
+        <p style={{fontSize:10,color:C.textDim,marginTop:6}}>— Ossema Talk</p>
+      </div>
+    </div>
+  </>;
+}
+
+function MonthScreen({data,setData,monthIdx}){
+  const m=data.mois[monthIdx];
+  const profil=data.profil;
+  const c=calc(m);
+  const setField=(cat,idx,val)=>setData(d=>{
+    const mois=d.mois.map((mo,mi)=>mi!==monthIdx?mo:{...mo,[cat]:mo[cat].map((v,i)=>i===idx?val:v)});
+    return{...d,mois};
+  });
+  const setProj=(key,val)=>setData(d=>{
+    const mois=d.mois.map((mo,mi)=>mi===monthIdx?{...mo,[key]:val}:mo);
+    return{...d,mois};
+  });
+  const epSt=c.txEp>=.2?{l:"Excellent",c:C.green}:c.txEp>=.1?{l:"Moyen",c:C.orange}:{l:"Faible",c:C.red};
+  const fixSt=c.txFix>.5?{l:"⚠ Alerte >50%",c:C.red}:{l:"Contrôlé",c:C.green};
+  const invSt=c.inv===0?{l:"Zéro ✓",c:C.green}:c.txInv>=.08?{l:"Fuite critique",c:C.red}:{l:"Surveillé",c:C.orange};
+  const titles=["MOIS 1","MOIS 2","MOIS 3"];
+  return <>
+    <TopBar title={titles[monthIdx]}
+      right={c.rev>0&&<div style={{textAlign:"right"}}>
+        <div className="bebas" style={{fontSize:22,color:sColor(c.score)}}>{c.score}</div>
+        <div style={{fontSize:10,color:C.textDim}}>/ 100</div>
+      </div>}/>
+    <div className="scroll-area" style={{padding:"16px 16px 100px"}}>
+      <Card>
+        <SH label="A — REVENUS" icon="💶" accent={C.goldL}/>
+        {(REV_LABELS[profil]||REV_LABELS["💼 Salarié"]).map((lbl,i)=>(
+          <IR key={i} label={lbl} value={m.revenus[i]} onChange={v=>setField("revenus",i,v)}
+            hint={c.rev>0&&m.revenus[i]>0?pct(m.revenus[i]/c.rev):""}/>
+        ))}
+        <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0 0",borderTop:`1px solid ${C.border}`}}>
+          <span style={{fontSize:13,color:C.textMd,fontWeight:600}}>Total revenus</span>
+          <span className="mono" style={{fontSize:16,fontWeight:700,color:C.gold}}>{fmt(c.rev)}</span>
+        </div>
+      </Card>
+      <Card>
+        <SH label="B — CHARGES FIXES" icon="🏠"/>
+        {(FIX_LABELS[profil]||FIX_LABELS["💼 Salarié"]).map((lbl,i)=>(
+          <IR key={i} label={lbl} value={m.fixes[i]} onChange={v=>setField("fixes",i,v)}
+            hint={c.rev>0&&m.fixes[i]>0?pct(m.fixes[i]/c.rev):""}/>
+        ))}
+        <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0 4px",borderTop:`1px solid ${C.border}`}}>
+          <span style={{fontSize:13,color:C.textMd,fontWeight:600}}>Total fixes</span>
+          <span className="mono" style={{fontSize:16,fontWeight:700,color:C.text}}>{fmt(c.fix)}</span>
+        </div>
+        {c.rev>0&&<div style={{display:"flex",justifyContent:"space-between",marginTop:6}}>
+          <span style={{fontSize:12,color:C.textDim}}>Reste à vivre</span>
+          <span className="mono" style={{fontSize:14,color:C.gold}}>{fmt(c.rav)}</span>
+        </div>}
+      </Card>
+      <Card>
+        <SH label="C — VARIABLES" icon="🛒"/>
+        {VAR_LABELS.map((lbl,i)=>(
+          <IR key={i} label={lbl} value={m.variables[i]} onChange={v=>setField("variables",i,v)}
+            hint={c.rev>0&&m.variables[i]>0?pct(m.variables[i]/c.rev):""}/>
+        ))}
+        <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0 0",borderTop:`1px solid ${C.border}`}}>
+          <span style={{fontSize:13,color:C.textMd,fontWeight:600}}>Total variables</span>
+          <span className="mono" style={{fontSize:16,fontWeight:700,color:C.text}}>{fmt(c.vari)}</span>
+        </div>
+      </Card>
+      <Card style={{border:`1px solid ${C.orange}33`}}>
+        <SH label="D — INVISIBLES" icon="⚡" accent={C.orange}/>
+        <p style={{fontSize:12,color:C.textMd,marginBottom:12,lineHeight:1.5}}>
+          Ces micro-dépenses silencieuses creusent ton budget sans que tu t'en rendes compte.
+        </p>
+        {INV_LABELS.map((lbl,i)=>(
+          <IR key={i} label={lbl} value={m.invisibles[i]} onChange={v=>setField("invisibles",i,v)}
+            hint={c.rev>0&&m.invisibles[i]>0?pct(m.invisibles[i]/c.rev):""}/>
+        ))}
+        <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0 0",borderTop:`1px solid ${C.border}`}}>
+          <span style={{fontSize:13,color:C.orange,fontWeight:600}}>Total invisibles</span>
+          <span className="mono" style={{fontSize:16,fontWeight:700,color:C.orange}}>{fmt(c.inv)}</span>
+        </div>
+      </Card>
+      <Card style={{border:`1px solid ${C.green}33`}}>
+        <SH label="E — ÉPARGNE" icon="📈" accent={C.green}/>
+        {(EP_LABELS[profil]||EP_LABELS["💼 Salarié"]).map((lbl,i)=>(
+          <IR key={i} label={lbl} value={m.epargne[i]} onChange={v=>setField("epargne",i,v)}
+            hint={c.rev>0&&m.epargne[i]>0?pct(m.epargne[i]/c.rev):""}/>
+        ))}
+        {data.projets.map((p,i)=>(
+          <IR key={`proj${i}`} label={p.nom?`→ ${p.nom}`:`Projet ${i+1}`}
+            value={i===0?m.projet1:m.projet2} onChange={v=>setProj(i===0?"projet1":"projet2",v)}
+            hint={data.projets[i].obj>0?`Obj ${fmt(data.projets[i].obj)}`:""}/>
+        ))}
+        <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0 0",borderTop:`1px solid ${C.border}`}}>
+          <span style={{fontSize:13,color:C.green,fontWeight:600}}>Total épargne</span>
+          <span className="mono" style={{fontSize:16,fontWeight:700,color:C.green}}>{fmt(c.ep)}</span>
+        </div>
+      </Card>
+      {c.rev>0&&<>
+        <Card style={{background:"#111"}}>
+          <SH label="INDICATEURS" icon="📊" accent={C.gold}/>
+          <IndBadge label="Taux d'épargne" value={pct(c.txEp)} status={epSt.l} color={epSt.c}/>
+          <IndBadge label="Taux charges fixes" value={pct(c.txFix)} status={fixSt.l} color={fixSt.c}/>
+          <IndBadge label="Reste à vivre" value={fmt(c.rav)} color={C.gold}/>
+          <IndBadge label="Part invisibles" value={pct(c.txInv)} status={invSt.l} color={invSt.c}/>
+          <div style={{marginTop:12,padding:"14px",background:c.solde>=0?C.green+"15":C.red+"15",borderRadius:12,border:`1px solid ${c.solde>=0?C.green:C.red}33`,textAlign:"center"}}>
+            <div style={{fontSize:12,color:C.textMd,marginBottom:4}}>SOLDE NET DU MOIS</div>
+            <div className="bebas" style={{fontSize:36,color:c.solde>=0?C.green:C.red}}>{fmt(c.solde)}</div>
+            <div style={{fontSize:12,color:C.textMd,marginTop:2}}>
+              {c.solde>=500?"Excellent mois":c.solde>=0?"Budget équilibré":"Déficit — à corriger"}
+            </div>
+          </div>
+        </Card>
+        <Card style={{background:"#0D0D0D",border:`1px solid ${C.goldDim}`}}>
+          <SH label="SCORE OSSEMA" icon="🏆" accent={C.gold}/>
+          <ScoreGauge score={c.score}/>
+          <div style={{marginTop:16}}>
+            {[["Épargne",c.sc_ep,30,C.green],["Charges",c.sc_fix,20,C.text],["Invisibles",c.sc_inv,15,C.orange],["ETF/PEA",c.sc_etf,20,C.green],["Équilibre",c.sc_bal,15,C.gold]].map(([lbl,val,max,col])=>(
+              <IBar key={lbl} label={`${lbl} / ${max}`} value={val} max={max} color={col}/>
+            ))}
+          </div>
+          <div style={{marginTop:12,padding:"12px 14px",background:C.surface2,borderRadius:10}}>
+            <div style={{fontSize:11,color:C.textMd,marginBottom:6,fontWeight:600}}>ANALYSE</div>
+            <p style={{fontSize:13,color:C.text,lineHeight:1.6}}>
+              {c.sc_ep<12?`💡 Il te manque ${fmt(c.rev*.2-c.ep)} pour atteindre 20% d'épargne. Lance un virement automatique ce mois.`
+              :c.txFix>.5?`⚠ Charges trop élevées (${pct(c.txFix)}). Renégocie 1 contrat ce mois : assurance, téléphone.`
+              :c.inv>0&&c.txInv>=.05?`⚡ ${fmt(c.inv)} de dépenses invisibles. 24h de réflexion avant tout achat non planifié.`
+              :`✓ Bonne structure ce mois. Continue à augmenter ta part d'investissement.`}
+            </p>
+          </div>
+        </Card>
+      </>}
+    </div>
+  </>;
+}
+
+function BilanScreen({data}){
+  const calcs=data.mois.map(calc);
+  const hasData=calcs.some(c=>c.rev>0);
+  if(!hasData) return <>
+    <TopBar title="BILAN"/>
+    <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:32,textAlign:"center"}}>
+      <div style={{fontSize:48,marginBottom:16}}>📊</div>
+      <div className="bebas" style={{fontSize:24,color:C.gold,marginBottom:8}}>Pas encore de données</div>
+      <p style={{color:C.textMd,fontSize:14,lineHeight:1.6}}>Remplis au moins Mois 1 pour voir ton bilan.</p>
+    </div>
+  </>;
+  const avgScore=Math.round(calcs.filter(c=>c.rev>0).reduce((a,c)=>a+c.score,0)/Math.max(1,calcs.filter(c=>c.rev>0).length));
+  const totalEp=calcs.reduce((a,c)=>a+c.ep,0);
+  const totalInv=calcs.reduce((a,c)=>a+c.inv,0);
+  const avgRev=calcs.filter(c=>c.rev>0).reduce((a,c)=>a+c.rev,0)/Math.max(1,calcs.filter(c=>c.rev>0).length);
+  const kpis=[
+    {lbl:"Revenus",vals:calcs.map(c=>c.rev),col:C.gold,up:true},
+    {lbl:"Charges fixes",vals:calcs.map(c=>c.fix),col:C.text,up:false},
+    {lbl:"Invisibles",vals:calcs.map(c=>c.inv),col:C.orange,up:false},
+    {lbl:"Épargne",vals:calcs.map(c=>c.ep),col:C.green,up:true},
+    {lbl:"Solde",vals:calcs.map(c=>c.solde),col:C.gold,up:true},
+    {lbl:"Score OS",vals:calcs.map(c=>c.score),col:C.gold,up:true,isScore:true},
+  ];
+  return <>
+    <TopBar title="BILAN 90J"/>
+    <div className="scroll-area" style={{padding:"16px 16px 100px"}}>
+      <Card style={{background:"#0D0D0D",border:`1px solid ${C.goldDim}`,textAlign:"center"}}>
+        <div style={{fontSize:12,color:C.textMd,letterSpacing:".08em",marginBottom:8,fontWeight:600}}>SCORE MOYEN — 90 JOURS</div>
+        <ScoreGauge score={avgScore}/>
+      </Card>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:12}}>
+        {[{lbl:"Épargne totale",val:fmt(totalEp),col:C.green},{lbl:"Invisibles total",val:fmt(totalInv),col:C.orange},{lbl:"Moy. revenu/mois",val:fmt(avgRev),col:C.gold},{lbl:"Score final",val:`${calcs[2].score}/100`,col:sColor(calcs[2].score)}].map(({lbl,val,col})=>(
+          <div key={lbl} style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:14,padding:"14px 12px",textAlign:"center"}}>
+            <div style={{fontSize:10,color:C.textMd,marginBottom:6,fontWeight:500}}>{lbl}</div>
+            <div className="mono" style={{fontSize:18,fontWeight:700,color:col}}>{val}</div>
+          </div>
+        ))}
+      </div>
+      <Card>
+        <SH label="COMPARATIF 3 MOIS" icon="📅"/>
+        {kpis.map(({lbl,vals,col,up,isScore})=>(
+          <div key={lbl} style={{marginBottom:14}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
+              <span style={{fontSize:12,color:C.textMd,fontWeight:500}}>{lbl}</span>
+              {vals[0]>0&&vals[2]>0&&<span style={{fontSize:11,color:up?(vals[2]>=vals[0]?C.green:C.red):(vals[2]<=vals[0]?C.green:C.red),fontWeight:600}}>
+                {up?(vals[2]>=vals[0]?"▲":"▼"):(vals[2]<=vals[0]?"▲":"▼")} M1→M3
+              </span>}
+            </div>
+            <div style={{display:"flex",gap:6}}>
+              {vals.map((v,i)=>(
+                <div key={i} style={{flex:1,background:C.surface2,borderRadius:8,padding:"8px 6px",textAlign:"center",border:`1px solid ${C.border}`}}>
+                  <div style={{fontSize:9,color:C.textDim,marginBottom:3}}>M{i+1}</div>
+                  <div className="mono" style={{fontSize:12,fontWeight:600,color:v>0?col:C.textDim}}>
+                    {v>0?(isScore?`${v}/100`:fmt(v)):"–"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </Card>
+      <Card>
+        <SH label="RÈGLE 50 / 30 / 20" icon="⚖️"/>
+        {[
+          {lbl:"Fixes ≤ 50%",vals:calcs.map(c=>c.rev>0?c.txFix:null),ok:v=>v<=.5},
+          {lbl:"Variables ≤ 30%",vals:calcs.map(c=>c.rev>0?c.txFix+c.txInv+(c.vari/c.rev):null),ok:v=>v<=.3},
+          {lbl:"Épargne ≥ 20%",vals:calcs.map(c=>c.rev>0?c.txEp:null),ok:v=>v>=.2},
+        ].map(({lbl,vals,ok})=>(
+          <div key={lbl} style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10,padding:"10px 12px",background:C.surface2,borderRadius:10}}>
+            <span style={{fontSize:12,color:C.textMd,fontWeight:500}}>{lbl}</span>
+            <div style={{display:"flex",gap:6}}>
+              {vals.map((v,i)=>(
+                <div key={i} style={{width:36,height:36,borderRadius:8,display:"flex",alignItems:"center",justifyContent:"center",background:v===null?C.border:ok(v)?C.green+"22":C.red+"22",border:`1px solid ${v===null?C.border:ok(v)?C.green+"55":C.red+"55"}`}}>
+                  <span style={{fontSize:10,fontWeight:700,color:v===null?C.textDim:ok(v)?C.green:C.red}}>{v===null?"–":ok(v)?"✓":"⚠"}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </Card>
+      <div style={{textAlign:"center",padding:"24px 0 8px"}}>
+        <p className="mono" style={{fontSize:11,color:C.textDim,fontStyle:"italic",lineHeight:1.6}}>"Un homme discipliné ne manque<br/>jamais d'argent. Il manque d'excuses."</p>
+        <p style={{fontSize:10,color:C.textDim,marginTop:6}}>— Ossema Talk</p>
+      </div>
+    </div>
+  </>;
+}
+
+function VisionScreen({data,setData}){
+  const calcs=data.mois.map(calc);
+  const avgEp=calcs.filter(c=>c.rev>0).reduce((a,c)=>a+c.ep,0)/Math.max(1,calcs.filter(c=>c.rev>0).length);
+  const totalEp3m=calcs.reduce((a,c)=>a+c.ep,0);
+  const projEpAn=totalEp3m*4;
+  const compound=(m,months)=>m<=0?0:m*((Math.pow(1+0.07/12,months)-1)/(0.07/12));
+  const setV=(k,v)=>setData(d=>({...d,vision:{...d.vision,[k]:v}}));
+  const projets=data.projets.map((p,i)=>{
+    const tv=calcs.reduce((a,c,mi)=>{
+      const mo=data.mois[mi];
+      return a+(i===0?mo.projet1:mo.projet2)||0;
+    },0);
+    const pct_av=p.cible>0?Math.min(1,tv/p.cible):0;
+    const restant=Math.max(0,p.cible-tv);
+    const moisR=p.obj>0&&restant>0?Math.ceil(restant/p.obj):null;
+    return{...p,tv,pct_av,restant,moisR};
+  });
+  return <>
+    <TopBar title="VISION 90J"/>
+    <div className="scroll-area" style={{padding:"16px 16px 100px"}}>
+      <Card style={{background:"#0D0D0D",border:`1px solid ${C.goldDim}`}}>
+        <SH label="OBJECTIFS ANNUELS" icon="🌟" accent={C.gold}/>
+        <IR label="Revenu annuel cible (€)" value={data.vision.revAnnuel} onChange={v=>setV("revAnnuel",v)}/>
+        <IR label="Épargne annuelle cible (€)" value={data.vision.epAnnuel} onChange={v=>setV("epAnnuel",v)}/>
+        <IR label="Patrimoine cible fin d'année (€)" value={data.vision.patrimoine} onChange={v=>setV("patrimoine",v)}/>
+        {data.vision.epAnnuel>0&&<div style={{marginTop:8,padding:"10px 12px",background:C.surface2,borderRadius:10}}>
+          <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
+            <span style={{fontSize:12,color:C.textMd}}>Projeté (×4)</span>
+            <span className="mono" style={{fontSize:14,color:projEpAn>=data.vision.epAnnuel?C.green:C.orange,fontWeight:700}}>{fmt(projEpAn)}</span>
+          </div>
+          <div style={{display:"flex",justifyContent:"space-between"}}>
+            <span style={{fontSize:12,color:C.textMd}}>Écart</span>
+            <span className="mono" style={{fontSize:14,color:projEpAn>=data.vision.epAnnuel?C.green:C.red,fontWeight:700}}>
+              {projEpAn>=data.vision.epAnnuel?"▲ +":"▼ "}{fmt(Math.abs(projEpAn-data.vision.epAnnuel))}
+            </span>
+          </div>
+        </div>}
+      </Card>
+      {projets.some(p=>p.nom)&&<Card>
+        <SH label="MES PROJETS" icon="🎯"/>
+        {projets.filter(p=>p.nom).map((p,i)=>(
+          <div key={i} style={{marginBottom:16}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
+              <span style={{fontSize:14,fontWeight:600,color:C.text}}>{p.nom}</span>
+              {p.pct_av>=1
+                ?<span style={{background:C.green+"22",color:C.green,fontSize:11,fontWeight:600,padding:"3px 9px",borderRadius:99}}>ATTEINT ✓</span>
+                :<span className="mono" style={{fontSize:15,fontWeight:700,color:C.gold}}>{Math.round(p.pct_av*100)}%</span>
+              }
+            </div>
+            <div style={{height:8,background:C.border,borderRadius:99,overflow:"hidden",marginBottom:6}}>
+              <div style={{width:`${p.pct_av*100}%`,height:"100%",background:`linear-gradient(90deg,${C.goldDim},${C.gold})`,borderRadius:99,transition:"width .6s ease"}}/>
+            </div>
+            <div style={{display:"flex",justifyContent:"space-between"}}>
+              <span style={{fontSize:11,color:C.textDim}}>Versé : {fmt(p.tv)} / {fmt(p.cible)}</span>
+              {p.moisR&&<span style={{fontSize:11,color:C.textMd}}>≈ {p.moisR} mois restants</span>}
+            </div>
+          </div>
+        ))}
+      </Card>}
+      <Card>
+        <SH label="SIMULATEUR ETF 7%/AN" icon="📈" accent={C.green}/>
+        <div style={{fontSize:12,color:C.textMd,marginBottom:12}}>
+          Épargne mensuelle moy. : <span className="mono" style={{color:C.gold,fontWeight:700}}>{fmt(avgEp)}</span>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"auto 1fr 1fr",gap:"0 8px"}}>
+          {["Horizon","Sans intérêt","Avec 7% ETF"].map((h,i)=>(
+            <div key={h} style={{fontSize:10,color:i===2?C.green:C.textDim,padding:"6px 0",textAlign:i>0?"right":"left",fontWeight:600}}>{h}</div>
+          ))}
+          {[[1,12],[3,36],[5,60],[10,120],[20,240]].map(([yrs,months])=>[
+            <div key={`a${yrs}`} style={{fontSize:13,color:C.textMd,padding:"8px 0",borderTop:`1px solid ${C.border}22`}}>{yrs}a</div>,
+            <div key={`b${yrs}`} className="mono" style={{fontSize:13,color:C.textDim,padding:"8px 0",textAlign:"right",borderTop:`1px solid ${C.border}22`}}>{fmt(avgEp*months)}</div>,
+            <div key={`c${yrs}`} className="mono" style={{fontSize:14,fontWeight:700,color:C.green,padding:"8px 0",textAlign:"right",borderTop:`1px solid ${C.border}22`}}>{fmt(compound(avgEp,months))}</div>,
+          ])}
+        </div>
+        <p style={{fontSize:10,color:C.textDim,marginTop:10,fontStyle:"italic"}}>Rendement ETF World historique, non garanti.</p>
+      </Card>
+    </div>
+  </>;
+}
+
+const NAV=[{id:"profil",icon:"⚙️",label:"Profil"},{id:"mois1",icon:"1",label:"Mois 1",mono:true},{id:"mois2",icon:"2",label:"Mois 2",mono:true},{id:"mois3",icon:"3",label:"Mois 3",mono:true},{id:"bilan",icon:"📊",label:"Bilan"},{id:"vision",icon:"🌟",label:"Vision"}];
+
+function BottomNav({active,setActive,calcs}){
+  const sc=calcs.map(c=>c.score);
+  return <div style={{display:"flex",background:C.surface,borderTop:`1px solid ${C.border}`,padding:"8px 4px max(env(safe-area-inset-bottom,8px),8px)",flexShrink:0,zIndex:100}}>
+    {NAV.map(({id,icon,label,mono})=>{
+      const mIdx=id==="mois1"?0:id==="mois2"?1:id==="mois3"?2:null;
+      const isA=active===id;
+      const s=mIdx!==null?sc[mIdx]:null;
+      return <button key={id} onClick={()=>setActive(id)} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:2,padding:"6px 2px",background:"none",border:"none",cursor:"pointer",color:isA?C.gold:C.textDim,transition:"color .15s"}}>
+        {mono
+          ?<div style={{width:24,height:24,borderRadius:6,background:isA?C.gold:s>0?sColor(s)+"33":C.border,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:800,fontFamily:"'DM Mono',monospace",color:isA?C.bg:s>0?sColor(s):C.textDim}}>{icon}</div>
+          :<span style={{fontSize:20,lineHeight:1}}>{icon}</span>
+        }
+        <span style={{fontSize:9,fontWeight:600,letterSpacing:".04em"}}>{label.toUpperCase()}</span>
+      </button>;
+    })}
+  </div>;
+}
+
+function App(){
+  const [data,setDataRaw]=useState(()=>loadData());
+  const [screen,setScreen]=useState("profil");
+  const saveTimer=useRef(null);
+  const setData=useCallback(updater=>{
+    setDataRaw(prev=>{
+      const next=typeof updater==="function"?updater(prev):updater;
+      clearTimeout(saveTimer.current);
+      saveTimer.current=setTimeout(()=>saveData(next),600);
+      return next;
+    });
+  },[]);
+  const calcs=data.mois.map(calc);
+  return <>
+    <div style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden",animation:"fadeUp .3s ease"}}>
+      {screen==="profil"&&<ProfilScreen data={data} setData={setData}/>}
+      {screen==="mois1"&&<MonthScreen data={data} setData={setData} monthIdx={0}/>}
+      {screen==="mois2"&&<MonthScreen data={data} setData={setData} monthIdx={1}/>}
+      {screen==="mois3"&&<MonthScreen data={data} setData={setData} monthIdx={2}/>}
+      {screen==="bilan"&&<BilanScreen data={data}/>}
+      {screen==="vision"&&<VisionScreen data={data} setData={setData}/>}
+    </div>
+    <BottomNav active={screen} setActive={setScreen} calcs={calcs}/>
+  </>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
